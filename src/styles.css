@@ -1,0 +1,122 @@
+@font-face {
+    font-family: "Cormorant Garamond";
+    src: url("./assets/fonts/CormorantGaramond-Medium.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Cormorant Garamond";
+    src: url("./assets/fonts/CormorantGaramond-SemiBold.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Inter";
+    src: url("./assets/fonts/Inter-Regular.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Inter";
+    src: url("./assets/fonts/Inter-Medium.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Inter";
+    src: url("./assets/fonts/Inter-SemiBold.woff2") format("woff2");
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+}
+
+:root {
+    --font-display: "Cormorant Garamond", Georgia, serif;
+    --font-interface: "Inter", system-ui, sans-serif;
+
+    --color-eclipse: #111522;
+    --color-charcoal-plum: #1b1724;
+    --color-ivory: #f7f0e7;
+    --color-gold: #e3ad48;
+    --color-coral: #e45d52;
+    --color-amber: #d9a441;
+    --color-sage: #7fa68a;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    color-scheme: dark;
+}
+
+body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    background:
+        radial-gradient(circle at 75% 15%,
+            rgb(227 173 72 / 8%),
+            transparent 30rem),
+        linear-gradient(145deg,
+            var(--color-eclipse),
+            var(--color-charcoal-plum));
+    color: var(--color-ivory);
+    font-family: var(--font-interface);
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+}
+
+.foundation-screen {
+    display: grid;
+    min-height: 100vh;
+    place-content: center;
+    padding: 2rem;
+    text-align: center;
+}
+
+.foundation-screen__eyebrow {
+    margin: 0 0 0.75rem;
+    color: var(--color-gold);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+}
+
+.foundation-screen h1 {
+    margin: 0;
+    color: var(--color-ivory);
+    font-family: var(--font-display);
+    font-size: clamp(2.5rem, 8vw, 5rem);
+    font-weight: 500;
+    line-height: 0.95;
+}
+
+.foundation-screen__message {
+    max-width: 34rem;
+    margin: 1.25rem auto;
+    color: rgb(247 240 231 / 72%);
+    line-height: 1.7;
+}
+
+.foundation-screen time {
+    color: var(--color-gold);
+    font-size: 0.875rem;
+}
