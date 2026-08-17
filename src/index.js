@@ -1,7 +1,12 @@
 import { format } from "date-fns";
 
-import { Project, Todo } from "./models/index.js";
-import { TODO_PRIORITY, TODO_STATUS } from "./constants.js";
+import {
+  INBOX_PROJECT_ID,
+  TODO_PRIORITY,
+  TODO_STATUS,
+} from "./constants.js";
+
+import { ApplicationState } from "./state/index.js";
 
 import "./styles.css";
 
@@ -11,40 +16,67 @@ if (!app) {
   throw new Error("The application root element was not found.");
 }
 
-// Temporary Step 4 model verification
-console.log("Starting model verification...");
+// Temporary Step 5 state verification
+const stateCheck = new ApplicationState();
 
-const projectCheck = new Project({
-  name: "Portfolio Evolution",
+const projectCheck = stateCheck.createProject({
+  name: "Portfolio",
   description: "Improve and expand the developer portfolio.",
 });
 
-const todoCheck = new Todo({
-  title: "Create the application data models",
-  description: "Define Todo and Project classes.",
-  dueDate: "2026-08-20",
+stateCheck.renameProject(
+  projectCheck.id,
+  "Portfolio Evolution",
+);
+
+const todoCheck = stateCheck.createTodo({
+  title: "Build the application state",
+  description: "Implement project and todo CRUD operations.",
+  dueDate: "2026-08-22",
   priority: TODO_PRIORITY.HIGH,
-  status: TODO_STATUS.IN_PROGRESS,
   projectId: projectCheck.id,
 });
 
-todoCheck.toggleCompleted();
+stateCheck.updateTodo(todoCheck.id, {
+  notes: "The state module must remain independent from the DOM.",
+});
 
-console.log("Project model check:", projectCheck);
-console.log("Todo model check:", todoCheck);
+stateCheck.setTodoStatus(
+  todoCheck.id,
+  TODO_STATUS.IN_PROGRESS,
+);
+
+const deletionCheck = stateCheck.deleteProject(
+  projectCheck.id,
+);
+
+const checkedTodo = stateCheck.getTodoById(todoCheck.id);
+
+const stateCheckPassed =
+  stateCheck.getProjectById(INBOX_PROJECT_ID) !== null &&
+  stateCheck.projects.length === 1 &&
+  stateCheck.todos.length === 1 &&
+  checkedTodo.projectId === INBOX_PROJECT_ID &&
+  checkedTodo.status === TODO_STATUS.IN_PROGRESS &&
+  deletionCheck.movedTodoCount === 1;
+
+console.log("Application state check:", stateCheck.toJSON());
+console.log("Deleted project check:", deletionCheck);
+console.log("State verification passed:", stateCheckPassed);
 
 const today = new Date();
 
 app.innerHTML = `
   <section class="foundation-screen" aria-labelledby="app-title">
     <p class="foundation-screen__eyebrow">
-      Foundation online
+      State architecture
     </p>
 
     <h1 id="app-title">Solaris Mission Queue</h1>
 
     <p class="foundation-screen__message">
-      The mission-management system is ready for construction.
+      Application state verification:
+      <strong>${stateCheckPassed ? "passed" : "failed"}</strong>
     </p>
 
     <time datetime="${format(today, "yyyy-MM-dd")}">
