@@ -1,50 +1,49 @@
-import { INBOX_PROJECT_ID } from "../constants.js";
-import { Project, Todo } from "../models/index.js";
-
 import {
-    validateObject,
-    validateRequiredString,
-} from "../utils/validation.js";
+    Project,
+    Todo,
+} from "../models/index.js";
+
+const INBOX_PROJECT_ID = "inbox";
+const INBOX_PROJECT_NAME = "Inbox";
+const INBOX_PROJECT_DESCRIPTION =
+    "Missions that are not assigned to a custom project.";
 
 export class ApplicationState {
     #projects;
     #todos;
+    #listeners = new Set();
 
     constructor({
         projects = [],
         todos = [],
     } = {}) {
         if (!Array.isArray(projects)) {
-            throw new TypeError("Projects must be an array.");
+            throw new TypeError("Projects must be provided as an array.");
         }
 
         if (!Array.isArray(todos)) {
-            throw new TypeError("Todos must be an array.");
+            throw new TypeError("Todos must be provided as an array.");
         }
 
-        const restoredProjects = projects.map((project) =>
-            project instanceof Project
-                ? project
-                : Project.fromJSON(project),
-        );
+        this.#projects = projects.map((project) => {
+            if (project instanceof Project) {
+                return project;
+            }
 
-        const customProjects = restoredProjects.filter(
-            (project) => project.id !== INBOX_PROJECT_ID,
-        );
+            return new Project(project);
+        });
 
-        this.#projects = [
-            Project.createInbox(),
-            ...customProjects,
-        ];
+        this.#todos = todos.map((todo) => {
+            if (todo instanceof Todo) {
+                return todo;
+            }
 
-        this.#todos = todos.map((todo) =>
-            todo instanceof Todo ? todo : Todo.fromJSON(todo),
-        );
+            return new Todo(todo);
+        });
 
-        this.#assertUniqueIds(this.#projects, "project");
-        this.#assertUniqueIds(this.#todos, "todo");
-        this.#assertUniqueProjectNames();
-        this.#repairOrphanedTodos();
+        this.#createInboxIfMissing();
+        this.#validateStoredData();
+        this.#repairOrphanTodos();
     }
 
     get projects() {
@@ -55,128 +54,151 @@ export class ApplicationState {
         return [...this.#todos];
     }
 
+    subscribe(listener) {
+        if (typeof listener !== "function") {
+            throw new TypeError(
+                "A state listener must be a function.",
+            );
+        }
+
+        this.#listeners.add(listener);
+
+        return () => {
+            this.#listeners.delete(listener);
+        };
+    }
+
     getProjectById(projectId) {
-        return (
-            this.#projects.find(
-                (project) => project.id === projectId,
-            ) ?? null
+        return this.#projects.find(
+            (project) => project.id === projectId,
         );
     }
 
     getTodoById(todoId) {
-        return (
-            this.#todos.find((todo) => todo.id === todoId) ?? null
+        return this.#todos.find(
+            (todo) => todo.id === todoId,
         );
     }
 
     getTodosByProject(projectId) {
-        const project = this.#requireProject(projectId);
+        this.#requireProject(projectId);
 
         return this.#todos.filter(
-            (todo) => todo.projectId === project.id,
+            (todo) => todo.projectId === projectId,
         );
     }
 
-    createProject({
-        name,
-        description = "",
-    } = {}) {
-        const project = new Project({
-            name,
-            description,
-        });
+    createProject(projectData = {}) {
+        this.#assertUniqueProjectName(projectData.name);
 
-        this.#assertProjectNameAvailable(project.name);
+        const project = new Project(projectData);
+
+        if (this.getProjectById(project.id)) {
+            throw new Error(
+                `A project with the ID "${project.id}" already exists.`,
+            );
+        }
+
         this.#projects.push(project);
+        this.#notifyChange();
 
         return project;
     }
 
-    updateProject(projectId, changes = {}) {
+    updateProject(projectId, updates = {}) {
         const project = this.#requireProject(projectId);
-        const validatedChanges = validateObject(
-            changes,
-            "Project changes",
-        );
 
-        if (project.id === INBOX_PROJECT_ID) {
-            throw new Error("Inbox cannot be modified.");
-        }
-
-        if (Object.hasOwn(validatedChanges, "name")) {
-            const proposedName = validateRequiredString(
-                validatedChanges.name,
-                "Project name",
-            );
-
-            this.#assertProjectNameAvailable(
-                proposedName,
-                project.id,
+        if (
+            projectId === INBOX_PROJECT_ID &&
+            Object.hasOwn(updates, "name") &&
+            updates.name.trim().toLowerCase() !==
+            INBOX_PROJECT_NAME.toLowerCase()
+        ) {
+            throw new Error(
+                "The Inbox project cannot be renamed.",
             );
         }
 
-        project.update(validatedChanges);
+        if (Object.hasOwn(updates, "name")) {
+            this.#assertUniqueProjectName(
+                updates.name,
+                projectId,
+            );
+        }
+
+        project.update(updates);
+        this.#notifyChange();
 
         return project;
     }
 
-    renameProject(projectId, name) {
-        return this.updateProject(projectId, { name });
+    renameProject(projectId, newName) {
+        return this.updateProject(projectId, {
+            name: newName,
+        });
     }
 
     deleteProject(projectId) {
-        const project = this.#requireProject(projectId);
-
-        if (project.id === INBOX_PROJECT_ID) {
-            throw new Error("Inbox cannot be deleted.");
+        if (projectId === INBOX_PROJECT_ID) {
+            throw new Error(
+                "The Inbox project cannot be deleted.",
+            );
         }
 
-        let movedTodoCount = 0;
+        const project = this.#requireProject(projectId);
 
         this.#todos.forEach((todo) => {
-            if (todo.projectId === project.id) {
-                todo.assignTo(INBOX_PROJECT_ID);
-                movedTodoCount += 1;
+            if (todo.projectId === projectId) {
+                todo.update({
+                    projectId: INBOX_PROJECT_ID,
+                });
             }
         });
 
-        const projectIndex = this.#projects.findIndex(
-            (currentProject) => currentProject.id === project.id,
-        );
+        const projectIndex =
+            this.#projects.findIndex(
+                (currentProject) =>
+                    currentProject.id === projectId,
+            );
 
-        const [deletedProject] = this.#projects.splice(
-            projectIndex,
-            1,
-        );
+        this.#projects.splice(projectIndex, 1);
+        this.#notifyChange();
 
-        return {
-            deletedProject,
-            movedTodoCount,
-        };
+        return project;
     }
 
-    createTodo(data = {}) {
-        const validatedData = validateObject(data, "Todo data");
-        const todo = new Todo(validatedData);
+    createTodo(todoData = {}) {
+        const projectId =
+            todoData.projectId ?? INBOX_PROJECT_ID;
 
-        this.#requireProject(todo.projectId);
+        this.#requireProject(projectId);
+
+        const todo = new Todo({
+            ...todoData,
+            projectId,
+        });
+
+        if (this.getTodoById(todo.id)) {
+            throw new Error(
+                `A todo with the ID "${todo.id}" already exists.`,
+            );
+        }
+
         this.#todos.push(todo);
+        this.#notifyChange();
 
         return todo;
     }
 
-    updateTodo(todoId, changes = {}) {
+    updateTodo(todoId, updates = {}) {
         const todo = this.#requireTodo(todoId);
-        const validatedChanges = validateObject(
-            changes,
-            "Todo changes",
-        );
 
-        if (Object.hasOwn(validatedChanges, "projectId")) {
-            this.#requireProject(validatedChanges.projectId);
+        if (Object.hasOwn(updates, "projectId")) {
+            this.#requireProject(updates.projectId);
         }
 
-        todo.update(validatedChanges);
+        todo.update(updates);
+        this.#notifyChange();
 
         return todo;
     }
@@ -185,36 +207,43 @@ export class ApplicationState {
         const todo = this.#requireTodo(todoId);
 
         const todoIndex = this.#todos.findIndex(
-            (currentTodo) => currentTodo.id === todo.id,
+            (currentTodo) => currentTodo.id === todoId,
         );
 
-        const [deletedTodo] = this.#todos.splice(
-            todoIndex,
-            1,
-        );
+        this.#todos.splice(todoIndex, 1);
+        this.#notifyChange();
 
-        return deletedTodo;
+        return todo;
     }
 
     setTodoStatus(todoId, status) {
         const todo = this.#requireTodo(todoId);
+
         todo.setStatus(status);
+        this.#notifyChange();
 
         return todo;
     }
 
     toggleTodoCompleted(todoId) {
         const todo = this.#requireTodo(todoId);
+
         todo.toggleCompleted();
+        this.#notifyChange();
 
         return todo;
     }
 
     moveTodo(todoId, projectId) {
         const todo = this.#requireTodo(todoId);
-        const project = this.#requireProject(projectId);
 
-        todo.assignTo(project.id);
+        this.#requireProject(projectId);
+
+        todo.update({
+            projectId,
+        });
+
+        this.#notifyChange();
 
         return todo;
     }
@@ -226,33 +255,100 @@ export class ApplicationState {
         };
     }
 
-    static fromJSON(data) {
-        if (data === null || data === undefined) {
-            return new ApplicationState();
+    static fromJSON(savedData = {}) {
+        if (
+            savedData === null ||
+            typeof savedData !== "object" ||
+            Array.isArray(savedData)
+        ) {
+            throw new TypeError(
+                "Saved application data must be an object.",
+            );
         }
 
-        const validatedData = validateObject(
-            data,
-            "Application state",
+        return new ApplicationState({
+            projects: savedData.projects ?? [],
+            todos: savedData.todos ?? [],
+        });
+    }
+
+    #createInboxIfMissing() {
+        const inboxExists = this.#projects.some(
+            (project) =>
+                project.id === INBOX_PROJECT_ID,
         );
 
-        return new ApplicationState({
-            projects: validatedData.projects ?? [],
-            todos: validatedData.todos ?? [],
+        if (inboxExists) {
+            return;
+        }
+
+        const inbox = new Project({
+            id: INBOX_PROJECT_ID,
+            name: INBOX_PROJECT_NAME,
+            description: INBOX_PROJECT_DESCRIPTION,
+        });
+
+        this.#projects.unshift(inbox);
+    }
+
+    #validateStoredData() {
+        const projectIds = new Set();
+        const projectNames = new Set();
+
+        this.#projects.forEach((project) => {
+            if (projectIds.has(project.id)) {
+                throw new Error(
+                    `Duplicate project ID found: "${project.id}".`,
+                );
+            }
+
+            projectIds.add(project.id);
+
+            const normalizedName =
+                project.name.trim().toLowerCase();
+
+            if (projectNames.has(normalizedName)) {
+                throw new Error(
+                    `Duplicate project name found: "${project.name}".`,
+                );
+            }
+
+            projectNames.add(normalizedName);
+        });
+
+        const todoIds = new Set();
+
+        this.#todos.forEach((todo) => {
+            if (todoIds.has(todo.id)) {
+                throw new Error(
+                    `Duplicate todo ID found: "${todo.id}".`,
+                );
+            }
+
+            todoIds.add(todo.id);
+        });
+    }
+
+    #repairOrphanTodos() {
+        const projectIds = new Set(
+            this.#projects.map((project) => project.id),
+        );
+
+        this.#todos.forEach((todo) => {
+            if (!projectIds.has(todo.projectId)) {
+                todo.update({
+                    projectId: INBOX_PROJECT_ID,
+                });
+            }
         });
     }
 
     #requireProject(projectId) {
-        const validatedId = validateRequiredString(
-            projectId,
-            "Project ID",
-        );
-
-        const project = this.getProjectById(validatedId);
+        const project = this.getProjectById(projectId);
 
         if (!project) {
-            throw new RangeError(
-                `Project "${validatedId}" does not exist.`,
+            throw new Error(
+                `Project "${projectId}" was not found.`,
             );
         }
 
@@ -260,80 +356,47 @@ export class ApplicationState {
     }
 
     #requireTodo(todoId) {
-        const validatedId = validateRequiredString(
-            todoId,
-            "Todo ID",
-        );
-
-        const todo = this.getTodoById(validatedId);
+        const todo = this.getTodoById(todoId);
 
         if (!todo) {
-            throw new RangeError(
-                `Todo "${validatedId}" does not exist.`,
+            throw new Error(
+                `Todo "${todoId}" was not found.`,
             );
         }
 
         return todo;
     }
 
-    #assertProjectNameAvailable(
+    #assertUniqueProjectName(
         projectName,
-        excludedProjectId = null,
+        ignoredProjectId = null,
     ) {
-        const normalizedName = projectName.toLowerCase();
+        if (typeof projectName !== "string") {
+            return;
+        }
 
-        const duplicateProject = this.#projects.find(
-            (project) =>
-                project.id !== excludedProjectId &&
-                project.name.toLowerCase() === normalizedName,
-        );
+        const normalizedName =
+            projectName.trim().toLowerCase();
+
+        const duplicateProject =
+            this.#projects.find((project) => {
+                return (
+                    project.id !== ignoredProjectId &&
+                    project.name.trim().toLowerCase() ===
+                    normalizedName
+                );
+            });
 
         if (duplicateProject) {
             throw new Error(
-                `A project named "${projectName}" already exists.`,
+                `A project named "${projectName.trim()}" already exists.`,
             );
         }
     }
 
-    #assertUniqueProjectNames() {
-        const encounteredNames = new Set();
-
-        this.#projects.forEach((project) => {
-            const normalizedName = project.name.toLowerCase();
-
-            if (encounteredNames.has(normalizedName)) {
-                throw new Error(
-                    `Duplicate project name: "${project.name}".`,
-                );
-            }
-
-            encounteredNames.add(normalizedName);
-        });
-    }
-
-    #assertUniqueIds(items, itemName) {
-        const encounteredIds = new Set();
-
-        items.forEach((item) => {
-            if (encounteredIds.has(item.id)) {
-                throw new Error(
-                    `Duplicate ${itemName} ID: "${item.id}".`,
-                );
-            }
-
-            encounteredIds.add(item.id);
-        });
-    }
-
-    #repairOrphanedTodos() {
-        const projectIds = new Set(
-            this.#projects.map((project) => project.id),
-        );
-
-        this.#todos.forEach((todo) => {
-            if (!projectIds.has(todo.projectId)) {
-                todo.assignTo(INBOX_PROJECT_ID);
-            }
+    #notifyChange() {
+        this.#listeners.forEach((listener) => {
+            listener(this);
         });
     }
 }
