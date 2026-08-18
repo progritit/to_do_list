@@ -26,6 +26,19 @@ import highPriorityIcon from "../assets/icons/priorities/priority-high-coral.png
 import mediumPriorityIcon from "../assets/icons/priorities/priority-medium-amber.png";
 import lowPriorityIcon from "../assets/icons/priorities/priority-low-sage.png";
 
+import linkedinIcon from "../assets/icons/social/linkedin-light.png";
+import githubIcon from "../assets/icons/social/github-light.png";
+
+import {
+  APP_BRAND_NAME,
+  APP_NAME,
+  APP_PRODUCT_NAME,
+  COPYRIGHT_YEAR,
+  DEVELOPER_NAME,
+  GITHUB_URL,
+  LINKEDIN_URL,
+} from "../config/appConfig.js";
+
 import {
   DEFAULT_TASK_FILTERS,
   formatTaskDueDate,
@@ -217,11 +230,11 @@ function createSidebarMarkup(
 
         <div class="sidebar__brand-copy">
           <span class="sidebar__brand-name">
-            Solaris
+            ${APP_BRAND_NAME}
           </span>
 
           <span class="sidebar__brand-product">
-            Mission Queue
+            ${APP_PRODUCT_NAME}
           </span>
         </div>
 
@@ -727,12 +740,57 @@ function createFilterPanel(
   `;
 }
 
+function createFooterMarkup() {
+  return `
+    <footer class="app-footer">
+      <p class="app-footer__copyright">
+        &copy; ${COPYRIGHT_YEAR}
+        <span>${DEVELOPER_NAME}</span>
+      </p>
+
+      <nav
+        class="app-footer__socials"
+        aria-label="Developer profiles"
+      >
+        <a
+          href="${LINKEDIN_URL}"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Visit Clebson Web Dev on LinkedIn"
+          title="LinkedIn"
+        >
+          <img
+            src="${linkedinIcon}"
+            alt=""
+            aria-hidden="true"
+          >
+        </a>
+
+        <a
+          href="${GITHUB_URL}"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Visit Clebson Web Dev on GitHub"
+          title="GitHub"
+        >
+          <img
+            src="${githubIcon}"
+            alt=""
+            aria-hidden="true"
+          >
+        </a>
+      </nav>
+    </footer>
+  `;
+}
+
 function createWorkspaceMarkup(
   screen,
   projects,
   currentDate,
   filters,
   filtersOpen,
+  searchQuery,
 ) {
   const screenTasks = getScreenTasks(screen);
 
@@ -813,8 +871,11 @@ function createWorkspaceMarkup(
 
             <input
               type="search"
+              data-task-search
+              value="${escapeHTML(searchQuery)}"
               placeholder="Search missions"
               aria-label="Search missions"
+              autocomplete="off"
             >
           </label>
 
@@ -890,6 +951,8 @@ function createWorkspaceMarkup(
       : createEmptyState(screen.emptyState)
     }
       </div>
+
+      ${createFooterMarkup()}
     </div>
   `;
 }
@@ -901,6 +964,7 @@ function createApplicationMarkup({
   currentDate,
   filters,
   filtersOpen,
+  searchQuery,
   sidebarCollapsed,
   mobileSidebarOpen,
 }) {
@@ -950,7 +1014,7 @@ function createApplicationMarkup({
             aria-hidden="true"
           >
 
-          <span>Mission Queue</span>
+          <span>${APP_BRAND_NAME}</span>
         </div>
 
         <button
@@ -977,6 +1041,7 @@ function createApplicationMarkup({
     currentDate,
     filters,
     filtersOpen,
+    searchQuery,
   )}
       </main>
     </div>
@@ -999,7 +1064,10 @@ export function renderAppShell(
     filters: {
       ...DEFAULT_TASK_FILTERS,
     },
+    searchQuery: "",
   };
+
+  let searchTimerId = null;
 
   function render() {
     uiState.selection = normalizeSelection(
@@ -1013,7 +1081,10 @@ export function renderAppShell(
       applicationState,
       uiState.selection,
       currentDate,
-      uiState.filters,
+      {
+        ...uiState.filters,
+        query: uiState.searchQuery,
+      },
     );
 
     rootElement.innerHTML = createApplicationMarkup({
@@ -1023,6 +1094,7 @@ export function renderAppShell(
       currentDate,
       filters: uiState.filters,
       filtersOpen: uiState.filtersOpen,
+      searchQuery: uiState.searchQuery,
       sidebarCollapsed:
         uiState.sidebarCollapsed,
       mobileSidebarOpen:
@@ -1030,7 +1102,7 @@ export function renderAppShell(
     });
 
     document.title =
-      `${screen.title} | Solaris Mission Queue`;
+      `${screen.title} | ${APP_NAME}`;
   }
 
   function setMobileSidebar(open) {
@@ -1189,6 +1261,45 @@ export function renderAppShell(
     render();
   }
 
+  function handleRootInput(event) {
+    if (!(event.target instanceof HTMLInputElement)) {
+      return;
+    }
+
+    if (!event.target.matches("[data-task-search]")) {
+      return;
+    }
+
+    uiState.searchQuery = event.target.value;
+
+    if (searchTimerId !== null) {
+      window.clearTimeout(searchTimerId);
+    }
+
+    searchTimerId = window.setTimeout(() => {
+      render();
+
+      const searchInput = rootElement.querySelector(
+        "[data-task-search]",
+      );
+
+      if (searchInput instanceof HTMLInputElement) {
+        const caretPosition = searchInput.value.length;
+
+        searchInput.focus({
+          preventScroll: true,
+        });
+
+        searchInput.setSelectionRange(
+          caretPosition,
+          caretPosition,
+        );
+      }
+
+      searchTimerId = null;
+    }, 180);
+  }
+
   function handleEscapeKey(event) {
     if (event.key === "Escape") {
       if (uiState.filtersOpen) {
@@ -1215,6 +1326,11 @@ export function renderAppShell(
   rootElement.addEventListener(
     "change",
     handleRootChange,
+  );
+
+  rootElement.addEventListener(
+    "input",
+    handleRootInput,
   );
 
   document.addEventListener(
@@ -1270,6 +1386,15 @@ export function renderAppShell(
       "change",
       handleRootChange,
     );
+
+    rootElement.removeEventListener(
+      "input",
+      handleRootInput,
+    );
+
+    if (searchTimerId !== null) {
+      window.clearTimeout(searchTimerId);
+    }
 
     document.removeEventListener(
       "keydown",

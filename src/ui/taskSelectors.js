@@ -132,13 +132,30 @@ function normalizeFilters(filters = {}) {
     ? filters.priority
     : DEFAULT_TASK_FILTERS.priority;
 
+  const query =
+    typeof filters.query === "string"
+      ? filters.query.trim()
+      : "";
+
   return {
     status,
     priority,
+    query,
   };
 }
 
-function taskMatchesFilters(task, filters) {
+function normalizeSearchText(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function taskMatchesFilters(
+  task,
+  filters,
+  applicationState,
+) {
   const matchesStatus =
     filters.status === "all" ||
     task.status === filters.status;
@@ -147,10 +164,39 @@ function taskMatchesFilters(task, filters) {
     filters.priority === "all" ||
     task.priority === filters.priority;
 
-  return matchesStatus && matchesPriority;
+  const projectName =
+    applicationState.getProjectById(
+      task.projectId,
+    )?.name ?? "";
+
+  const searchableText = normalizeSearchText([
+    task.title,
+    task.description,
+    task.notes,
+    task.dueDate,
+    task.priority,
+    task.status,
+    projectName,
+  ].join(" "));
+
+  const matchesQuery =
+    !filters.query ||
+    searchableText.includes(
+      normalizeSearchText(filters.query),
+    );
+
+  return (
+    matchesStatus &&
+    matchesPriority &&
+    matchesQuery
+  );
 }
 
-function applyFilters(screen, requestedFilters) {
+function applyFilters(
+  screen,
+  requestedFilters,
+  applicationState,
+) {
   const filters = normalizeFilters(requestedFilters);
 
   const unfilteredTaskCount = screen.groups.reduce(
@@ -163,7 +209,11 @@ function applyFilters(screen, requestedFilters) {
       group.id,
       group.title,
       group.tasks.filter((task) => {
-        return taskMatchesFilters(task, filters);
+        return taskMatchesFilters(
+          task,
+          filters,
+          applicationState,
+        );
       }),
     );
   });
@@ -175,7 +225,8 @@ function applyFilters(screen, requestedFilters) {
 
   const filtersAreActive =
     filters.status !== "all" ||
-    filters.priority !== "all";
+    filters.priority !== "all" ||
+    Boolean(filters.query);
 
   const noMatchingTasks =
     filtersAreActive &&
@@ -451,7 +502,11 @@ export function getScreenData(
     }
   }
 
-  return applyFilters(screen, requestedFilters);
+  return applyFilters(
+    screen,
+    requestedFilters,
+    applicationState,
+  );
 }
 
 export function getScreenTasks(screenData) {

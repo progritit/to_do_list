@@ -17,7 +17,7 @@ export function seedDevelopmentData(
         applicationState.todos.length > 0;
 
     if (alreadyContainsUserData) {
-        return;
+        return false;
     }
 
     const portfolio =
@@ -152,4 +152,6 @@ export function seedDevelopmentData(
         notes: "",
         projectId: learning.id,
     });
+
+    return true;
 }
