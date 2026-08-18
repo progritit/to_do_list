@@ -34,6 +34,10 @@ import {
   normalizeSelection,
 } from "./taskSelectors.js";
 
+import {
+  createFormController,
+} from "./formController.js";
+
 const navigationItems = [
   {
     id: "today",
@@ -198,6 +202,7 @@ function createProjectMarkup(
 function createSidebarMarkup(
   projects,
   selection,
+  sidebarCollapsed,
 ) {
   return `
     <aside class="sidebar" aria-label="Primary navigation">
@@ -297,9 +302,15 @@ function createSidebarMarkup(
         class="sidebar__collapse"
         type="button"
         data-shell-action="toggle-collapse"
-        aria-label="Collapse sidebar"
-        aria-expanded="true"
-        title="Collapse sidebar"
+        aria-label="${sidebarCollapsed
+      ? "Expand sidebar"
+      : "Collapse sidebar"
+    }"
+        aria-expanded="${!sidebarCollapsed}"
+        title="${sidebarCollapsed
+      ? "Expand sidebar"
+      : "Collapse sidebar"
+    }"
       >
         <img
           src="${collapseIcon}"
@@ -600,6 +611,43 @@ function createWorkspaceMarkup(
           <p class="workspace-header__description">
             ${escapeHTML(screen.description)}
           </p>
+
+          ${screen.project &&
+      screen.project.id !== "inbox"
+      ? `
+         <div class="project-management">
+            <button
+              class="project-management__edit"
+              type="button"
+              data-ui-action="edit-project"
+              data-project-id="${escapeHTML(
+        screen.project.id,
+      )}"
+           >
+          <img
+            src="${editIcon}"
+            alt=""
+            aria-hidden="true"
+           >
+
+          Edit Project
+        </button>
+
+            <button
+              class="project-management__delete"
+              type="button"
+              data-ui-action="delete-project"
+              data-project-id="${escapeHTML(
+        screen.project.id,
+      )}"
+            >
+              Delete Project
+            </button>
+          </div>
+        `
+      : ""
+    }
+
         </div>
 
         <div class="workspace-header__actions">
@@ -737,6 +785,7 @@ function createApplicationMarkup({
       ${createSidebarMarkup(
     projects,
     selection,
+    sidebarCollapsed,
   )}
 
       <div
@@ -988,8 +1037,34 @@ export function renderAppShell(
 
   render();
 
+  const destroyFormController =
+    createFormController({
+      rootElement,
+      applicationState,
+
+      getSelectedProjectId() {
+        if (
+          uiState.selection.kind === "project"
+        ) {
+          return uiState.selection.id;
+        }
+
+        return "inbox";
+      },
+
+      selectProject(projectId) {
+        uiState.selection = {
+          kind: "project",
+          id: projectId,
+        };
+
+        render();
+      },
+    });
+
   return function destroyAppShell() {
     unsubscribe();
+    destroyFormController();
 
     rootElement.removeEventListener(
       "click",
