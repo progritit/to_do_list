@@ -743,43 +743,45 @@ function createFilterPanel(
 function createFooterMarkup() {
   return `
     <footer class="app-footer">
-      <p class="app-footer__copyright">
-        &copy; ${COPYRIGHT_YEAR}
-        <span>${DEVELOPER_NAME}</span>
-      </p>
+      <div class="app-footer__inner">
+        <p class="app-footer__copyright">
+          &copy; ${COPYRIGHT_YEAR}
+          <span>${DEVELOPER_NAME}</span>
+        </p>
 
-      <nav
-        class="app-footer__socials"
-        aria-label="Developer profiles"
-      >
-        <a
-          href="${LINKEDIN_URL}"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Visit Clebson Web Dev on LinkedIn"
-          title="LinkedIn"
+        <nav
+          class="app-footer__socials"
+          aria-label="Developer profiles"
         >
-          <img
-            src="${linkedinIcon}"
-            alt=""
-            aria-hidden="true"
+          <a
+            href="${LINKEDIN_URL}"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Visit Clebson Web Dev on LinkedIn"
+            title="LinkedIn"
           >
-        </a>
+            <img
+              src="${linkedinIcon}"
+              alt=""
+              aria-hidden="true"
+            >
+          </a>
 
-        <a
-          href="${GITHUB_URL}"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Visit Clebson Web Dev on GitHub"
-          title="GitHub"
-        >
-          <img
-            src="${githubIcon}"
-            alt=""
-            aria-hidden="true"
+          <a
+            href="${GITHUB_URL}"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Visit Clebson Web Dev on GitHub"
+            title="GitHub"
           >
-        </a>
-      </nav>
+            <img
+              src="${githubIcon}"
+              alt=""
+              aria-hidden="true"
+            >
+          </a>
+        </nav>
+      </div>
     </footer>
   `;
 }
