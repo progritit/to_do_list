@@ -27,116 +27,179 @@ import mediumPriorityIcon from "../assets/icons/priorities/priority-medium-amber
 import lowPriorityIcon from "../assets/icons/priorities/priority-low-sage.png";
 
 import {
-    previewProjects,
-    previewTasks,
-    previewViews,
-} from "./previewData.js";
+  formatTaskDueDate,
+  getScreenData,
+  getScreenTasks,
+  isTaskOverdue,
+  normalizeSelection,
+} from "./taskSelectors.js";
 
 const navigationItems = [
-    {
-        id: "today",
-        label: "Today",
-        icon: todayIcon,
-    },
-    {
-        id: "upcoming",
-        label: "Upcoming",
-        icon: upcomingIcon,
-    },
-    {
-        id: "all",
-        label: "All Missions",
-        icon: allMissionsIcon,
-    },
-    {
-        id: "completed",
-        label: "Completed",
-        icon: completedIcon,
-    },
+  {
+    id: "today",
+    label: "Today",
+    icon: todayIcon,
+  },
+  {
+    id: "upcoming",
+    label: "Upcoming",
+    icon: upcomingIcon,
+  },
+  {
+    id: "all",
+    label: "All Missions",
+    icon: allMissionsIcon,
+  },
+  {
+    id: "completed",
+    label: "Completed",
+    icon: completedIcon,
+  },
 ];
 
 const priorityIcons = {
-    high: highPriorityIcon,
-    medium: mediumPriorityIcon,
-    low: lowPriorityIcon,
+  high: highPriorityIcon,
+  medium: mediumPriorityIcon,
+  low: lowPriorityIcon,
 };
 
+const htmlEntities = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#039;",
+};
+
+function escapeHTML(value = "") {
+  return String(value).replace(
+    /[&<>"']/g,
+    (character) => htmlEntities[character],
+  );
+}
+
 function getGreeting() {
-    const currentHour = new Date().getHours();
+  const currentHour = new Date().getHours();
 
-    if (currentHour < 12) {
-        return "Good morning";
-    }
+  if (currentHour < 12) {
+    return "Good morning";
+  }
 
-    if (currentHour < 18) {
-        return "Good afternoon";
-    }
+  if (currentHour < 18) {
+    return "Good afternoon";
+  }
 
-    return "Good evening";
+  return "Good evening";
 }
 
 function formatStatus(status) {
-    if (status === "in-progress") {
-        return "In progress";
-    }
+  if (status === "in-progress") {
+    return "In progress";
+  }
 
-    if (status === "completed") {
-        return "Completed";
-    }
+  if (status === "completed") {
+    return "Completed";
+  }
 
-    return "To do";
+  return "To do";
 }
 
-function createNavigationMarkup() {
-    return navigationItems
-        .map(
-            (item) => `
+function formatPriority(priority) {
+  if (!priority) {
+    return "Low";
+  }
+
+  return (
+    priority.charAt(0).toUpperCase() +
+    priority.slice(1)
+  );
+}
+
+function createNavigationMarkup(selection) {
+  return navigationItems
+    .map((item) => {
+      const isActive =
+        selection.kind === "view" &&
+        selection.id === item.id;
+
+      return `
         <button
           class="sidebar-navigation__item"
           type="button"
           data-navigation-kind="view"
           data-navigation-id="${item.id}"
-          aria-current="${item.id === "today" ? "page" : "false"}"
+          ${isActive ? 'aria-current="page"' : ""}
           title="${item.label}"
         >
-          <img src="${item.icon}" alt="" aria-hidden="true">
+          <img
+            src="${item.icon}"
+            alt=""
+            aria-hidden="true"
+          >
 
           <span class="sidebar-navigation__label">
             ${item.label}
           </span>
         </button>
-      `,
-        )
-        .join("");
+      `;
+    })
+    .join("");
 }
 
-function createProjectMarkup() {
-    return previewProjects
-        .map(
-            (project) => `
+function createProjectMarkup(
+  projects,
+  selection,
+) {
+  return projects
+    .map((project) => {
+      const isInbox = project.id === "inbox";
+
+      const isActive =
+        selection.kind === "project" &&
+        selection.id === project.id;
+
+      return `
         <button
-          class="project-navigation__item"
+          class="project-navigation__item${isInbox
+          ? " project-navigation__inbox"
+          : ""
+        }"
           type="button"
           data-navigation-kind="project"
-          data-navigation-id="${project.id}"
-          title="${project.name}"
+          data-navigation-id="${escapeHTML(project.id)}"
+          ${isActive ? 'aria-current="page"' : ""}
+          title="${escapeHTML(project.name)}"
         >
-          <span
-            class="project-navigation__marker"
-            aria-hidden="true"
-          ></span>
+          ${isInbox
+          ? `
+                <img
+                  src="${inboxIcon}"
+                  alt=""
+                  aria-hidden="true"
+                >
+              `
+          : `
+                <span
+                  class="project-navigation__marker"
+                  aria-hidden="true"
+                ></span>
+              `
+        }
 
           <span class="project-navigation__label">
-            ${project.name}
+            ${escapeHTML(project.name)}
           </span>
         </button>
-      `,
-        )
-        .join("");
+      `;
+    })
+    .join("");
 }
 
-function createSidebarMarkup() {
-    return `
+function createSidebarMarkup(
+  projects,
+  selection,
+) {
+  return `
     <aside class="sidebar" aria-label="Primary navigation">
       <div class="sidebar__brand">
         <img
@@ -147,7 +210,10 @@ function createSidebarMarkup() {
         >
 
         <div class="sidebar__brand-copy">
-          <span class="sidebar__brand-name">Solaris</span>
+          <span class="sidebar__brand-name">
+            Solaris
+          </span>
+
           <span class="sidebar__brand-product">
             Mission Queue
           </span>
@@ -156,16 +222,26 @@ function createSidebarMarkup() {
         <button
           class="sidebar__mobile-close"
           type="button"
+          data-shell-action="close-sidebar"
           aria-label="Close navigation"
         >
-          <img src="${closeIcon}" alt="" aria-hidden="true">
+          <img
+            src="${closeIcon}"
+            alt=""
+            aria-hidden="true"
+          >
         </button>
       </div>
 
-      <nav class="sidebar-navigation" aria-label="Smart views">
-        <p class="sidebar__section-label">Smart views</p>
+      <nav
+        class="sidebar-navigation"
+        aria-label="Smart views"
+      >
+        <p class="sidebar__section-label">
+          Smart views
+        </p>
 
-        ${createNavigationMarkup()}
+        ${createNavigationMarkup(selection)}
       </nav>
 
       <section
@@ -174,7 +250,11 @@ function createSidebarMarkup() {
       >
         <div class="project-navigation__heading">
           <div class="project-navigation__title">
-            <img src="${projectsIcon}" alt="" aria-hidden="true">
+            <img
+              src="${projectsIcon}"
+              alt=""
+              aria-hidden="true"
+            >
 
             <span id="projects-title">Projects</span>
           </div>
@@ -182,34 +262,31 @@ function createSidebarMarkup() {
           <button
             class="project-navigation__add"
             type="button"
+            data-ui-action="new-project"
             aria-label="Create a new project"
             title="New Project"
           >
-            <img src="${newProjectIcon}" alt="" aria-hidden="true">
+            <img
+              src="${newProjectIcon}"
+              alt=""
+              aria-hidden="true"
+            >
           </button>
         </div>
 
-        <button
-          class="project-navigation__item project-navigation__inbox"
-          type="button"
-          data-navigation-kind="project"
-          data-navigation-id="inbox"
-          title="Inbox"
-        >
-          <img src="${inboxIcon}" alt="" aria-hidden="true">
-
-          <span class="project-navigation__label">
-            Inbox
-          </span>
-        </button>
-
         <div class="project-navigation__list">
-          ${createProjectMarkup()}
+          ${createProjectMarkup(
+    projects,
+    selection,
+  )}
         </div>
       </section>
 
       <div class="sidebar__footer">
-        <span class="sidebar__storage-light" aria-hidden="true"></span>
+        <span
+          class="sidebar__storage-light"
+          aria-hidden="true"
+        ></span>
 
         <span class="sidebar__footer-copy">
           Stored locally
@@ -219,11 +296,16 @@ function createSidebarMarkup() {
       <button
         class="sidebar__collapse"
         type="button"
+        data-shell-action="toggle-collapse"
         aria-label="Collapse sidebar"
         aria-expanded="true"
         title="Collapse sidebar"
       >
-        <img src="${collapseIcon}" alt="" aria-hidden="true">
+        <img
+          src="${collapseIcon}"
+          alt=""
+          aria-hidden="true"
+        >
 
         <span>Collapse sidebar</span>
       </button>
@@ -231,45 +313,85 @@ function createSidebarMarkup() {
   `;
 }
 
-function createTaskRow(task) {
-    const completed = task.status === "completed";
-    const overdue = task.dueDate.startsWith("Overdue");
+function createTaskRow(
+  task,
+  projects,
+  currentDate,
+) {
+  const project = projects.find(
+    (currentProject) =>
+      currentProject.id === task.projectId,
+  );
 
-    return `
+  const projectName =
+    project?.name ?? "Unknown project";
+
+  const completed = task.status === "completed";
+
+  const overdue = isTaskOverdue(
+    task,
+    currentDate,
+  );
+
+  const priorityIcon =
+    priorityIcons[task.priority] ??
+    lowPriorityIcon;
+
+  const taskTitle = escapeHTML(task.title);
+
+  return `
     <article
-      class="task-row${completed ? " task-row--completed" : ""}"
+      class="task-row${completed ? " task-row--completed" : ""
+    }"
+      data-task-id="${escapeHTML(task.id)}"
     >
       <button
         class="task-row__checkbox"
         type="button"
+        data-ui-action="toggle-task"
+        data-task-id="${escapeHTML(task.id)}"
         aria-label="${completed
-            ? `Mark ${task.title} as incomplete`
-            : `Mark ${task.title} as completed`
-        }"
+      ? `Mark ${taskTitle} as incomplete`
+      : `Mark ${taskTitle} as completed`
+    }"
         aria-pressed="${completed}"
       >
         <span aria-hidden="true"></span>
       </button>
 
       <div class="task-row__content">
-        <h3 class="task-row__title">${task.title}</h3>
+        <h3 class="task-row__title">
+          ${taskTitle}
+        </h3>
 
         <div class="task-row__metadata">
           <span
-            class="task-row__due-date${overdue ? " task-row__due-date--overdue" : ""
-        }"
+            class="task-row__due-date${overdue
+      ? " task-row__due-date--overdue"
+      : ""
+    }"
           >
-            <img src="${calendarIcon}" alt="" aria-hidden="true">
-            ${task.dueDate}
+            <img
+              src="${calendarIcon}"
+              alt=""
+              aria-hidden="true"
+            >
+
+            ${escapeHTML(
+      formatTaskDueDate(
+        task,
+        currentDate,
+      ),
+    )}
           </span>
 
           <span class="task-row__project">
-            ${task.projectName}
+            ${escapeHTML(projectName)}
           </span>
 
           <span
             class="task-row__status"
-            data-status="${task.status}"
+            data-status="${escapeHTML(task.status)}"
           >
             ${formatStatus(task.status)}
           </span>
@@ -279,29 +401,41 @@ function createTaskRow(task) {
       <div class="task-row__side">
         <span class="task-row__priority">
           <img
-            src="${priorityIcons[task.priority]}"
+            src="${priorityIcon}"
             alt=""
             aria-hidden="true"
           >
 
-          ${task.priority}
+          ${formatPriority(task.priority)}
         </span>
 
         <div class="task-row__actions">
           <button
             type="button"
-            aria-label="Edit ${task.title}"
+            data-ui-action="edit-task"
+            data-task-id="${escapeHTML(task.id)}"
+            aria-label="Edit ${taskTitle}"
             title="Edit mission"
           >
-            <img src="${editIcon}" alt="" aria-hidden="true">
+            <img
+              src="${editIcon}"
+              alt=""
+              aria-hidden="true"
+            >
           </button>
 
           <button
             type="button"
-            aria-label="Delete ${task.title}"
+            data-ui-action="delete-task"
+            data-task-id="${escapeHTML(task.id)}"
+            aria-label="Delete ${taskTitle}"
             title="Delete mission"
           >
-            <img src="${deleteIcon}" alt="" aria-hidden="true">
+            <img
+              src="${deleteIcon}"
+              alt=""
+              aria-hidden="true"
+            >
           </button>
         </div>
       </div>
@@ -309,103 +443,111 @@ function createTaskRow(task) {
   `;
 }
 
-function getTasksByIds(taskIds) {
-    return taskIds
-        .map((taskId) =>
-            previewTasks.find((task) => task.id === taskId),
-        )
-        .filter(Boolean);
-}
-
-function createTaskGroup(group) {
-    const tasks = group.tasks ?? getTasksByIds(group.taskIds);
-
-    return `
+function createTaskGroup(
+  group,
+  projects,
+  currentDate,
+) {
+  return `
     <section class="mission-group">
       <header class="mission-group__header">
         <div class="mission-group__title">
           ${group.id === "overdue"
-            ? `<img src="${overdueIcon}" alt="" aria-hidden="true">`
-            : ""
-        }
+      ? `
+                <img
+                  src="${overdueIcon}"
+                  alt=""
+                  aria-hidden="true"
+                >
+              `
+      : ""
+    }
 
-          <h2>${group.title}</h2>
+          <h2>${escapeHTML(group.title)}</h2>
         </div>
 
         <span>
-          ${tasks.length}
-          ${tasks.length === 1 ? "mission" : "missions"}
+          ${group.tasks.length}
+          ${group.tasks.length === 1
+      ? "mission"
+      : "missions"
+    }
         </span>
       </header>
 
       <div class="mission-group__list">
-        ${tasks.map(createTaskRow).join("")}
+        ${group.tasks
+      .map((task) =>
+        createTaskRow(
+          task,
+          projects,
+          currentDate,
+        ),
+      )
+      .join("")}
       </div>
     </section>
   `;
 }
 
-function getProjectScreen(projectId) {
-    if (projectId === "inbox") {
-        return {
-            eyebrow: "Permanent project",
-            title: "Inbox",
-            description:
-                "Missions that have not yet been assigned to a custom project.",
-            groups: [
-                {
-                    id: "inbox-missions",
-                    title: "Inbox Missions",
-                    tasks: [],
-                },
-            ],
-        };
-    }
+function createEmptyState(emptyState) {
+  return `
+    <section class="empty-state">
+      <span
+        class="empty-state__orbit"
+        aria-hidden="true"
+      ></span>
 
-    const project = previewProjects.find(
-        (currentProject) => currentProject.id === projectId,
-    );
+      <p class="empty-state__eyebrow">
+        Queue awaiting
+      </p>
 
-    if (!project) {
-        return previewViews.today;
-    }
+      <h2>${escapeHTML(emptyState.title)}</h2>
 
-    const projectTasks = previewTasks.filter(
-        (task) => task.projectId === project.id,
-    );
+      <p>${escapeHTML(emptyState.message)}</p>
 
-    return {
-        eyebrow: "Project workspace",
-        title: project.name,
-        description: project.description,
-        groups: [
-            {
-                id: "project-missions",
-                title: "Project Missions",
-                tasks: projectTasks,
-            },
-        ],
-    };
+      <button
+        class="add-mission-button"
+        type="button"
+        data-ui-action="add-mission"
+      >
+        <img
+          src="${plusIcon}"
+          alt=""
+          aria-hidden="true"
+        >
+
+        <span>Add Mission</span>
+      </button>
+    </section>
+  `;
 }
 
 function createProgressMarkup(tasks) {
-    const total = tasks.length;
-    const completed = tasks.filter(
-        (task) => task.status === "completed",
-    ).length;
+  const total = tasks.length;
 
-    const percentage =
-        total === 0
-            ? 0
-            : Math.round((completed / total) * 100);
+  const completed = tasks.filter(
+    (task) => task.status === "completed",
+  ).length;
 
-    return `
-    <section class="progress-card" aria-label="Mission progress">
+  const percentage =
+    total === 0
+      ? 0
+      : Math.round((completed / total) * 100);
+
+  return `
+    <section
+      class="progress-card"
+      aria-label="Mission progress"
+    >
       <div>
-        <p class="progress-card__label">Mission progress</p>
+        <p class="progress-card__label">
+          Mission progress
+        </p>
 
         <p class="progress-card__summary">
-          <strong>${completed}</strong> of ${total} completed
+          <strong>${completed}</strong>
+          of ${total} completed
         </p>
       </div>
 
@@ -418,6 +560,7 @@ function createProgressMarkup(tasks) {
           aria-valuemin="0"
           aria-valuemax="100"
           aria-valuenow="${percentage}"
+          aria-label="${percentage}% completed"
         >
           <span style="width: ${percentage}%"></span>
         </div>
@@ -426,19 +569,18 @@ function createProgressMarkup(tasks) {
   `;
 }
 
-function createWorkspaceMarkup(kind, id) {
-    const screen =
-        kind === "project"
-            ? getProjectScreen(id)
-            : previewViews[id] ?? previewViews.today;
+function createWorkspaceMarkup(
+  screen,
+  projects,
+  currentDate,
+) {
+  const screenTasks = getScreenTasks(screen);
 
-    const screenTasks = screen.groups.flatMap((group) => {
-        return group.tasks ?? getTasksByIds(group.taskIds);
-    });
+  const visibleGroups = screen.groups.filter(
+    (group) => group.tasks.length > 0,
+  );
 
-    const today = new Date();
-
-    return `
+  return `
     <div class="workspace__inner">
       <header class="workspace-header">
         <div class="workspace-header__introduction">
@@ -446,22 +588,31 @@ function createWorkspaceMarkup(kind, id) {
             ${getGreeting()}, Clebson
           </p>
 
-          <h1>${screen.title}</h1>
+          <h1>${escapeHTML(screen.title)}</h1>
 
           <p class="workspace-header__date">
-            ${format(today, "EEEE, MMMM d, yyyy")}
+            ${format(
+    currentDate,
+    "EEEE, MMMM d, yyyy",
+  )}
           </p>
 
           <p class="workspace-header__description">
-            ${screen.description}
+            ${escapeHTML(screen.description)}
           </p>
         </div>
 
         <div class="workspace-header__actions">
           <label class="search-control">
-            <span class="sr-only">Search missions</span>
+            <span class="sr-only">
+              Search missions
+            </span>
 
-            <img src="${searchIcon}" alt="" aria-hidden="true">
+            <img
+              src="${searchIcon}"
+              alt=""
+              aria-hidden="true"
+            >
 
             <input
               type="search"
@@ -470,9 +621,19 @@ function createWorkspaceMarkup(kind, id) {
             >
           </label>
 
-          <button class="filter-button" type="button">
-            <img src="${filterIcon}" alt="" aria-hidden="true">
+          <button
+            class="filter-button"
+            type="button"
+            data-ui-action="open-filters"
+          >
+            <img
+              src="${filterIcon}"
+              alt=""
+              aria-hidden="true"
+            >
+
             <span>Filter</span>
+
             <img
               class="filter-button__chevron"
               src="${chevronDownLightIcon}"
@@ -481,8 +642,17 @@ function createWorkspaceMarkup(kind, id) {
             >
           </button>
 
-          <button class="add-mission-button" type="button">
-            <img src="${plusIcon}" alt="" aria-hidden="true">
+          <button
+            class="add-mission-button"
+            type="button"
+            data-ui-action="add-mission"
+          >
+            <img
+              src="${plusIcon}"
+              alt=""
+              aria-hidden="true"
+            >
+
             <span>Add Mission</span>
           </button>
         </div>
@@ -490,11 +660,18 @@ function createWorkspaceMarkup(kind, id) {
 
       ${createProgressMarkup(screenTasks)}
 
-      ${kind === "project"
-            ? `
-            <div class="project-filters" aria-label="Project filters">
-              <button type="button">
+      ${screen.showProjectFilters
+      ? `
+            <div
+              class="project-filters"
+              aria-label="Project filters"
+            >
+              <button
+                type="button"
+                data-ui-action="filter-status"
+              >
                 All statuses
+
                 <img
                   src="${chevronDownLightIcon}"
                   alt=""
@@ -502,8 +679,12 @@ function createWorkspaceMarkup(kind, id) {
                 >
               </button>
 
-              <button type="button">
+              <button
+                type="button"
+                data-ui-action="filter-priority"
+              >
                 All priorities
+
                 <img
                   src="${chevronDownLightIcon}"
                   alt=""
@@ -512,35 +693,79 @@ function createWorkspaceMarkup(kind, id) {
               </button>
             </div>
           `
-            : ""
-        }
+      : ""
+    }
 
       <div class="mission-groups">
-        ${screen.groups.map(createTaskGroup).join("")}
+        ${visibleGroups.length > 0
+      ? visibleGroups
+        .map((group) =>
+          createTaskGroup(
+            group,
+            projects,
+            currentDate,
+          ),
+        )
+        .join("")
+      : createEmptyState(screen.emptyState)
+    }
       </div>
     </div>
   `;
 }
 
-export function renderAppShell(rootElement) {
-    rootElement.innerHTML = `
-    <div class="app-shell">
-      ${createSidebarMarkup()}
+function createApplicationMarkup({
+  projects,
+  selection,
+  screen,
+  currentDate,
+  sidebarCollapsed,
+  mobileSidebarOpen,
+}) {
+  const shellClasses = ["app-shell"];
 
-      <div class="sidebar-backdrop" aria-hidden="true"></div>
+  if (sidebarCollapsed) {
+    shellClasses.push("sidebar-is-collapsed");
+  }
+
+  if (mobileSidebarOpen) {
+    shellClasses.push("sidebar-is-open");
+  }
+
+  return `
+    <div class="${shellClasses.join(" ")}">
+      ${createSidebarMarkup(
+    projects,
+    selection,
+  )}
+
+      <div
+        class="sidebar-backdrop"
+        data-shell-action="close-sidebar"
+        aria-hidden="true"
+      ></div>
 
       <header class="mobile-header">
         <button
           class="mobile-header__menu"
           type="button"
+          data-shell-action="open-sidebar"
           aria-label="Open navigation"
-          aria-expanded="false"
+          aria-expanded="${mobileSidebarOpen}"
         >
-          <img src="${menuIcon}" alt="" aria-hidden="true">
+          <img
+            src="${menuIcon}"
+            alt=""
+            aria-hidden="true"
+          >
         </button>
 
         <div class="mobile-header__brand">
-          <img src="${emblemGold}" alt="" aria-hidden="true">
+          <img
+            src="${emblemGold}"
+            alt=""
+            aria-hidden="true"
+          >
 
           <span>Mission Queue</span>
         </div>
@@ -548,120 +773,237 @@ export function renderAppShell(rootElement) {
         <button
           class="mobile-header__add"
           type="button"
+          data-ui-action="add-mission"
           aria-label="Add mission"
         >
-          <img src="${plusIcon}" alt="" aria-hidden="true">
+          <img
+            src="${plusIcon}"
+            alt=""
+            aria-hidden="true"
+          >
         </button>
       </header>
 
-      <main class="workspace" id="main-workspace">
-        ${createWorkspaceMarkup("view", "today")}
+      <main
+        class="workspace"
+        id="main-workspace"
+      >
+        ${createWorkspaceMarkup(
+    screen,
+    projects,
+    currentDate,
+  )}
       </main>
     </div>
   `;
+}
 
-    const appShell = rootElement.querySelector(".app-shell");
-    const workspace = rootElement.querySelector(".workspace");
-    const sidebar = rootElement.querySelector(".sidebar");
-    const backdrop = rootElement.querySelector(
-        ".sidebar-backdrop",
+export function renderAppShell(
+  rootElement,
+  applicationState,
+) {
+  const uiState = {
+    selection: {
+      kind: "view",
+      id: "today",
+    },
+
+    sidebarCollapsed: false,
+    mobileSidebarOpen: false,
+  };
+
+  function render() {
+    uiState.selection = normalizeSelection(
+      applicationState,
+      uiState.selection,
     );
 
-    const collapseButton = rootElement.querySelector(
-        ".sidebar__collapse",
+    const currentDate = new Date();
+
+    const screen = getScreenData(
+      applicationState,
+      uiState.selection,
+      currentDate,
     );
 
-    const mobileMenuButton = rootElement.querySelector(
+    rootElement.innerHTML = createApplicationMarkup({
+      projects: applicationState.projects,
+      selection: uiState.selection,
+      screen,
+      currentDate,
+      sidebarCollapsed:
+        uiState.sidebarCollapsed,
+      mobileSidebarOpen:
+        uiState.mobileSidebarOpen,
+    });
+
+    document.title =
+      `${screen.title} | Solaris Mission Queue`;
+  }
+
+  function setMobileSidebar(open) {
+    uiState.mobileSidebarOpen = open;
+
+    const appShell =
+      rootElement.querySelector(".app-shell");
+
+    const menuButton =
+      rootElement.querySelector(
         ".mobile-header__menu",
+      );
+
+    appShell?.classList.toggle(
+      "sidebar-is-open",
+      open,
     );
 
-    const mobileCloseButton = rootElement.querySelector(
-        ".sidebar__mobile-close",
+    menuButton?.setAttribute(
+      "aria-expanded",
+      String(open),
+    );
+  }
+
+  function toggleCollapsedSidebar() {
+    uiState.sidebarCollapsed =
+      !uiState.sidebarCollapsed;
+
+    const appShell =
+      rootElement.querySelector(".app-shell");
+
+    const collapseButton =
+      rootElement.querySelector(
+        ".sidebar__collapse",
+      );
+
+    appShell?.classList.toggle(
+      "sidebar-is-collapsed",
+      uiState.sidebarCollapsed,
     );
 
-    function closeMobileSidebar() {
-        appShell.classList.remove("sidebar-is-open");
-        mobileMenuButton.setAttribute("aria-expanded", "false");
+    collapseButton?.setAttribute(
+      "aria-expanded",
+      String(!uiState.sidebarCollapsed),
+    );
+
+    collapseButton?.setAttribute(
+      "aria-label",
+      uiState.sidebarCollapsed
+        ? "Expand sidebar"
+        : "Collapse sidebar",
+    );
+  }
+
+  function handleRootClick(event) {
+    if (!(event.target instanceof Element)) {
+      return;
     }
 
-    function openMobileSidebar() {
-        appShell.classList.add("sidebar-is-open");
-        mobileMenuButton.setAttribute("aria-expanded", "true");
+    const navigationButton =
+      event.target.closest(
+        "[data-navigation-kind]",
+      );
+
+    if (
+      navigationButton &&
+      rootElement.contains(navigationButton)
+    ) {
+      uiState.selection = {
+        kind:
+          navigationButton.dataset.navigationKind,
+
+        id:
+          navigationButton.dataset.navigationId,
+      };
+
+      uiState.mobileSidebarOpen = false;
+
+      render();
+
+      const workspace =
+        rootElement.querySelector(".workspace");
+
+      if (workspace) {
+        workspace.scrollTop = 0;
+      }
+
+      return;
     }
 
-    function changeScreen(navigationButton) {
-        const kind = navigationButton.dataset.navigationKind;
-        const id = navigationButton.dataset.navigationId;
+    const shellActionButton =
+      event.target.closest(
+        "[data-shell-action]",
+      );
 
-        rootElement
-            .querySelectorAll("[data-navigation-kind]")
-            .forEach((button) => {
-                button.removeAttribute("aria-current");
-            });
-
-        navigationButton.setAttribute("aria-current", "page");
-
-        workspace.innerHTML = createWorkspaceMarkup(kind, id);
-        workspace.scrollTo({
-            top: 0,
-            behavior: "smooth",
-        });
-
-        closeMobileSidebar();
+    if (!shellActionButton) {
+      return;
     }
 
-    sidebar.addEventListener("click", (event) => {
-        const navigationButton = event.target.closest(
-            "[data-navigation-kind]",
-        );
+    const action =
+      shellActionButton.dataset.shellAction;
 
-        if (navigationButton) {
-            changeScreen(navigationButton);
-        }
-    });
+    if (action === "open-sidebar") {
+      setMobileSidebar(true);
+      return;
+    }
 
-    collapseButton.addEventListener("click", () => {
-        const isCollapsed = appShell.classList.toggle(
-            "sidebar-is-collapsed",
-        );
+    if (action === "close-sidebar") {
+      setMobileSidebar(false);
+      return;
+    }
 
-        collapseButton.setAttribute(
-            "aria-expanded",
-            String(!isCollapsed),
-        );
+    if (action === "toggle-collapse") {
+      toggleCollapsedSidebar();
+    }
+  }
 
-        collapseButton.setAttribute(
-            "aria-label",
-            isCollapsed
-                ? "Expand sidebar"
-                : "Collapse sidebar",
-        );
-    });
+  function handleEscapeKey(event) {
+    if (event.key === "Escape") {
+      setMobileSidebar(false);
+    }
+  }
 
-    mobileMenuButton.addEventListener(
-        "click",
-        openMobileSidebar,
+  function handleWindowResize() {
+    if (window.innerWidth > 980) {
+      setMobileSidebar(false);
+    }
+  }
+
+  rootElement.addEventListener(
+    "click",
+    handleRootClick,
+  );
+
+  document.addEventListener(
+    "keydown",
+    handleEscapeKey,
+  );
+
+  window.addEventListener(
+    "resize",
+    handleWindowResize,
+  );
+
+  const unsubscribe =
+    applicationState.subscribe(render);
+
+  render();
+
+  return function destroyAppShell() {
+    unsubscribe();
+
+    rootElement.removeEventListener(
+      "click",
+      handleRootClick,
     );
 
-    mobileCloseButton.addEventListener(
-        "click",
-        closeMobileSidebar,
+    document.removeEventListener(
+      "keydown",
+      handleEscapeKey,
     );
 
-    backdrop.addEventListener(
-        "click",
-        closeMobileSidebar,
+    window.removeEventListener(
+      "resize",
+      handleWindowResize,
     );
-
-    document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-            closeMobileSidebar();
-        }
-    });
-
-    window.addEventListener("resize", () => {
-        if (window.innerWidth > 980) {
-            closeMobileSidebar();
-        }
-    });
+  };
 }
