@@ -147,6 +147,21 @@ export class ApplicationState {
 
         const project = this.#requireProject(projectId);
 
+        const remainingProjects =
+            this.#projects.filter(
+                (currentProject) =>
+                    currentProject.id !== projectId,
+            );
+
+        if (
+            remainingProjects.length !==
+            this.#projects.length - 1
+        ) {
+            throw new Error(
+                `Project "${projectId}" could not be deleted safely.`,
+            );
+        }
+
         this.#todos.forEach((todo) => {
             if (todo.projectId === projectId) {
                 todo.update({
@@ -155,13 +170,7 @@ export class ApplicationState {
             }
         });
 
-        const projectIndex =
-            this.#projects.findIndex(
-                (currentProject) =>
-                    currentProject.id === projectId,
-            );
-
-        this.#projects.splice(projectIndex, 1);
+        this.#projects = remainingProjects;
         this.#notifyChange();
 
         return project;

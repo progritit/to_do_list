@@ -20,7 +20,6 @@ if (!app) {
 const applicationState = loadData();
 
 applicationState.subscribe(saveData);
-saveData(applicationState);
 
 renderAppShell(
   app,
