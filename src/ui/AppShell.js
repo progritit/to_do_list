@@ -27,6 +27,7 @@ import mediumPriorityIcon from "../assets/icons/priorities/priority-medium-amber
 import lowPriorityIcon from "../assets/icons/priorities/priority-low-sage.png";
 
 import {
+  DEFAULT_TASK_FILTERS,
   formatTaskDueDate,
   getScreenData,
   getScreenTasks,
@@ -350,11 +351,19 @@ function createTaskRow(
 
   const taskTitle = escapeHTML(task.title);
 
+  const dueDateLabel = escapeHTML(
+    formatTaskDueDate(
+      task,
+      currentDate,
+    ),
+  );
+
   return `
     <article
       class="task-row${completed ? " task-row--completed" : ""
-    }"
+    }${overdue ? " task-row--overdue" : ""}"
       data-task-id="${escapeHTML(task.id)}"
+      data-priority="${escapeHTML(task.priority)}"
     >
       <button
         class="task-row__checkbox"
@@ -388,12 +397,8 @@ function createTaskRow(
               aria-hidden="true"
             >
 
-            ${escapeHTML(
-      formatTaskDueDate(
-        task,
-        currentDate,
-      ),
-    )}
+            ${overdue ? "Overdue &middot; " : ""}
+            ${dueDateLabel}
           </span>
 
           <span class="task-row__project">
@@ -580,10 +585,154 @@ function createProgressMarkup(tasks) {
   `;
 }
 
+function createFilterOption(
+  value,
+  label,
+  selectedValue,
+) {
+  return `
+    <option
+      value="${value}"
+      ${value === selectedValue ? "selected" : ""}
+    >
+      ${label}
+    </option>
+  `;
+}
+
+function createFilterPanel(
+  filters,
+  screen,
+  filtersOpen,
+) {
+  if (!filtersOpen) {
+    return "";
+  }
+
+  const visibleTaskCount = getScreenTasks(screen).length;
+
+  return `
+    <section
+      class="filter-panel"
+      aria-label="Mission filters"
+    >
+      <div class="filter-panel__heading">
+        <div>
+          <p class="filter-panel__eyebrow">
+            Refine the queue
+          </p>
+
+          <h2>Mission Filters</h2>
+        </div>
+
+        <button
+          class="filter-panel__reset"
+          type="button"
+          data-shell-action="reset-filters"
+        >
+          Reset filters
+        </button>
+      </div>
+
+      <div class="filter-panel__controls">
+        <label class="filter-control">
+          <span>Status</span>
+
+          <span class="filter-control__select">
+            <select
+              data-task-filter="status"
+              aria-label="Filter missions by status"
+            >
+              ${createFilterOption(
+    "all",
+    "All statuses",
+    filters.status,
+  )}
+
+              ${createFilterOption(
+    "todo",
+    "To do",
+    filters.status,
+  )}
+
+              ${createFilterOption(
+    "in-progress",
+    "In progress",
+    filters.status,
+  )}
+
+              ${createFilterOption(
+    "completed",
+    "Completed",
+    filters.status,
+  )}
+            </select>
+
+            <img
+              src="${chevronDownLightIcon}"
+              alt=""
+              aria-hidden="true"
+            >
+          </span>
+        </label>
+
+        <label class="filter-control">
+          <span>Priority</span>
+
+          <span class="filter-control__select">
+            <select
+              data-task-filter="priority"
+              aria-label="Filter missions by priority"
+            >
+              ${createFilterOption(
+    "all",
+    "All priorities",
+    filters.priority,
+  )}
+
+              ${createFilterOption(
+    "high",
+    "High",
+    filters.priority,
+  )}
+
+              ${createFilterOption(
+    "medium",
+    "Medium",
+    filters.priority,
+  )}
+
+              ${createFilterOption(
+    "low",
+    "Low",
+    filters.priority,
+  )}
+            </select>
+
+            <img
+              src="${chevronDownLightIcon}"
+              alt=""
+              aria-hidden="true"
+            >
+          </span>
+        </label>
+
+        <p class="filter-panel__result" aria-live="polite">
+          ${visibleTaskCount}
+          ${visibleTaskCount === 1 ? "mission" : "missions"}
+          currently shown
+        </p>
+      </div>
+    </section>
+  `;
+}
+
 function createWorkspaceMarkup(
   screen,
   projects,
   currentDate,
+  filters,
+  filtersOpen,
 ) {
   const screenTasks = getScreenTasks(screen);
 
@@ -670,9 +819,14 @@ function createWorkspaceMarkup(
           </label>
 
           <button
-            class="filter-button"
+            class="filter-button${filters.status !== "all" ||
+      filters.priority !== "all"
+      ? " filter-button--active"
+      : ""
+    }"
             type="button"
-            data-ui-action="open-filters"
+            data-shell-action="toggle-filters"
+            aria-expanded="${filtersOpen}"
           >
             <img
               src="${filterIcon}"
@@ -680,7 +834,15 @@ function createWorkspaceMarkup(
               aria-hidden="true"
             >
 
-            <span>Filter</span>
+            <span>
+              Filter${filters.status !== "all" ||
+      filters.priority !== "all"
+      ? ` (${Number(filters.status !== "all") +
+      Number(filters.priority !== "all")
+      })`
+      : ""
+    }
+            </span>
 
             <img
               class="filter-button__chevron"
@@ -706,43 +868,13 @@ function createWorkspaceMarkup(
         </div>
       </header>
 
+      ${createFilterPanel(
+      filters,
+      screen,
+      filtersOpen,
+    )}
+
       ${createProgressMarkup(screenTasks)}
-
-      ${screen.showProjectFilters
-      ? `
-            <div
-              class="project-filters"
-              aria-label="Project filters"
-            >
-              <button
-                type="button"
-                data-ui-action="filter-status"
-              >
-                All statuses
-
-                <img
-                  src="${chevronDownLightIcon}"
-                  alt=""
-                  aria-hidden="true"
-                >
-              </button>
-
-              <button
-                type="button"
-                data-ui-action="filter-priority"
-              >
-                All priorities
-
-                <img
-                  src="${chevronDownLightIcon}"
-                  alt=""
-                  aria-hidden="true"
-                >
-              </button>
-            </div>
-          `
-      : ""
-    }
 
       <div class="mission-groups">
         ${visibleGroups.length > 0
@@ -767,6 +899,8 @@ function createApplicationMarkup({
   selection,
   screen,
   currentDate,
+  filters,
+  filtersOpen,
   sidebarCollapsed,
   mobileSidebarOpen,
 }) {
@@ -841,6 +975,8 @@ function createApplicationMarkup({
     screen,
     projects,
     currentDate,
+    filters,
+    filtersOpen,
   )}
       </main>
     </div>
@@ -859,6 +995,10 @@ export function renderAppShell(
 
     sidebarCollapsed: false,
     mobileSidebarOpen: false,
+    filtersOpen: false,
+    filters: {
+      ...DEFAULT_TASK_FILTERS,
+    },
   };
 
   function render() {
@@ -873,6 +1013,7 @@ export function renderAppShell(
       applicationState,
       uiState.selection,
       currentDate,
+      uiState.filters,
     );
 
     rootElement.innerHTML = createApplicationMarkup({
@@ -880,6 +1021,8 @@ export function renderAppShell(
       selection: uiState.selection,
       screen,
       currentDate,
+      filters: uiState.filters,
+      filtersOpen: uiState.filtersOpen,
       sidebarCollapsed:
         uiState.sidebarCollapsed,
       mobileSidebarOpen:
@@ -965,6 +1108,7 @@ export function renderAppShell(
       };
 
       uiState.mobileSidebarOpen = false;
+      uiState.filtersOpen = false;
 
       render();
 
@@ -1002,11 +1146,57 @@ export function renderAppShell(
 
     if (action === "toggle-collapse") {
       toggleCollapsedSidebar();
+      return;
     }
+
+    if (action === "toggle-filters") {
+      uiState.filtersOpen =
+        !uiState.filtersOpen;
+
+      render();
+      return;
+    }
+
+    if (action === "reset-filters") {
+      uiState.filters = {
+        ...DEFAULT_TASK_FILTERS,
+      };
+
+      render();
+    }
+  }
+
+  function handleRootChange(event) {
+    if (!(event.target instanceof HTMLSelectElement)) {
+      return;
+    }
+
+    const filterName =
+      event.target.dataset.taskFilter;
+
+    if (
+      filterName !== "status" &&
+      filterName !== "priority"
+    ) {
+      return;
+    }
+
+    uiState.filters = {
+      ...uiState.filters,
+      [filterName]: event.target.value,
+    };
+
+    render();
   }
 
   function handleEscapeKey(event) {
     if (event.key === "Escape") {
+      if (uiState.filtersOpen) {
+        uiState.filtersOpen = false;
+        render();
+        return;
+      }
+
       setMobileSidebar(false);
     }
   }
@@ -1020,6 +1210,11 @@ export function renderAppShell(
   rootElement.addEventListener(
     "click",
     handleRootClick,
+  );
+
+  rootElement.addEventListener(
+    "change",
+    handleRootChange,
   );
 
   document.addEventListener(
@@ -1069,6 +1264,11 @@ export function renderAppShell(
     rootElement.removeEventListener(
       "click",
       handleRootClick,
+    );
+
+    rootElement.removeEventListener(
+      "change",
+      handleRootChange,
     );
 
     document.removeEventListener(
