@@ -1,5 +1,5 @@
 export {
-  loadData,
-  saveData,
-  STORAGE_KEY,
+    loadData,
+    saveData,
+    STORAGE_KEY,
 } from "./localStorage.js";
