@@ -7,10 +7,6 @@ import {
   renderAppShell,
 } from "./ui/index.js";
 
-import {
-  seedDevelopmentData,
-} from "./dev/seedDevelopmentData.js";
-
 import "./styles.css";
 
 const app = document.querySelector("#app");
@@ -24,10 +20,6 @@ if (!app) {
 const applicationState = loadData();
 
 applicationState.subscribe(saveData);
-
-if (process.env.NODE_ENV !== "production") {
-  seedDevelopmentData(applicationState);
-}
 
 renderAppShell(
   app,
